@@ -121,11 +121,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1795928572,
-        "narHash": "sha256-EJEfJz69daL1GMMLlw4z9pQqNa+F977m9hnJrJfWgGM=",
+        "lastModified": 1795940273,
+        "narHash": "sha256-903NfqeFdJcdtQgS5ZqL/IpqbvYHG0mEMjbjSMFNlEo=",
         "owner": "ErodeesFleurs",
         "repo": "fleurs-nur",
-        "rev": "0e85e0b9eb164e3926639469354473740987cf64",
+        "rev": "2ab310ad73a7e69a962dd2aa97fb14989637fc02",
         "type": "github"
       },
       "original": {
@@ -189,11 +189,11 @@
         "treefmt-nix": "treefmt-nix"
       },
       "locked": {
-        "lastModified": 1795910551,
-        "narHash": "sha256-V3HIgV7KBvIVNFwYGTLZOj11+09Ucy4usKPmQJG5nmU=",
+        "lastModified": 1795940014,
+        "narHash": "sha256-4b3ruDKTtkiwe87hAB37LqNFZ7850sPsMruqT4h7pFo=",
         "owner": "numtide",
         "repo": "llm-agents.nix",
-        "rev": "9d39dcc3927664cc69e005dae58abe4431c11f18",
+        "rev": "258e063b4dc28f433c3e3a3ec490905a466513ae",
         "type": "github"
       },
       "original": {
@@ -584,11 +584,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1795925582,
-        "narHash": "sha256-oKTh8oAvEmzyvuYbC+e2j+mStgPpapzqISnKmiSzPNs=",
+        "lastModified": 1795937410,
+        "narHash": "sha256-tIWp88aSLCdtihXIhbwQqzgFlwuXDxvLJuHEsZ7u3Qo=",
         "owner": "vicinaehq",
         "repo": "vicinae",
-        "rev": "e00b4cfcfdd46b4ac844e9fe9c4727fa3f7b53cc",
+        "rev": "c5e2cd5442b7db658cd97b9d799691c01f88e359",
         "type": "github"
       },
       "original": {
