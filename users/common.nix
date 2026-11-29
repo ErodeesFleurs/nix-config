@@ -2,7 +2,6 @@
 {
   config,
   inputs,
-  lib,
   pkgs,
   ...
 }:
@@ -32,28 +31,21 @@
         // {
           callPackage =
             file: args:
-            let
-              package = pkgs.callPackage file args;
-            in
             if toString file != "${dir}/game.nix" then
-              package
+              pkgs.callPackage file args
             else
-              package.overrideAttrs (old: {
-                # CMake 4.5 的 Ninja 模块扫描也需要项目使用的 xclang 清单。
-                cmakeFlags = old.cmakeFlags ++ [
-                  (lib.cmakeFeature "CMAKE_CXX_STDLIB_MODULES_JSON"
-                    "${old.env.XCLANG_ROOT}/${pkgs.stdenv.hostPlatform.config}/usr/lib/libc++.modules.json"
-                  )
-                ];
-                # CMake 合成的 BMI 不继承目标的 include 目录；沿用项目的 glibc 兼容头。
-                preConfigure = (old.preConfigure or "") + ''
-                  export CXXFLAGS="''${CXXFLAGS-} -isystem $PWD/cmake/standard_headers"
-                '';
-                # std 由 CMake 生成；保留导入方的 ABI 选项，不再重复编译 std.cppm。
+              # Override the upstream package arguments, keeping NUR's build fixes.
+              let
+                game = import file ({ inherit pkgs; inherit (pkgs) fetchFromGitHub; } // args);
+              in
+              (game.override {
+                discordSupport = pkgs.stdenv.hostPlatform.isx86_64;
+                discordApplicationId = "1576534927644557322";
+              }).overrideAttrs (old: {
+                # 0.1.5.1 configures frontend_tests before the Discord wrapper target exists.
                 postPatch = old.postPatch + ''
-                  substituteInPlace source/CMakeLists.txt \
-                    --replace-fail 'include(StarStd)' 'add_library(star_std INTERFACE)
-                  target_compile_options(star_std INTERFACE "$<$<COMPILE_LANGUAGE:CXX>:-fno-rtti;-fno-exceptions>")'
+                  substituteInPlace source/test/CMakeLists.txt \
+                    --replace-fail 'if(TARGET star_application)' 'if(STAR_ENABLE_DISCORD_INTEGRATION)'
                 '';
               });
         }
