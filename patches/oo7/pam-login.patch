@@ -1,13 +1,12 @@
 From: Fleurs Nix configuration
-Subject: [PATCH] Rebase managed PAM delivery onto oo7 0.7.1
+Subject: [PATCH] Rebase managed PAM delivery onto oo7 0.7.3
 
 Keep synchronous delivery, a single five-second deadline, daemon UID checks
 and the processing acknowledgement required by pam-completion.patch. The
 user manager owns daemon startup; do not fork a login helper from PAM.
-Retain upstream socket metadata validation on every retry. Decode fallback
-PAM_AUTHTOK as a C string, never as the boxed stashed password. Adapt PAM
-integration coverage to the acknowledged protocol, including the fallback;
-remove obsolete fork/credential-switch implementation tests.
+Retain upstream socket metadata validation on every retry and upstream
+PAM_AUTHTOK decoding. Test acknowledged delivery with both stashed and
+unstashed passwords; remove obsolete fork/credential-switch tests.
 
 --- a/src/lib.rs
 +++ b/src/lib.rs
@@ -51,7 +50,7 @@ remove obsolete fork/credential-switch implementation tests.
  ) -> c_int {
      // Initialize journald logging for PAM module
      // PAM modules should log to journald/syslog, not stdout/stderr
-@@ -222,38 +222,25 @@
+@@ -222,21 +222,6 @@
          let _ = tracing::subscriber::set_global_default(subscriber);
      }
  
@@ -73,39 +72,7 @@ remove obsolete fork/credential-switch implementation tests.
      let mut password_ptr: *const std::os::raw::c_void = std::ptr::null();
      let ret = unsafe { ffi::pam_get_data(pamh, STASHED_PASSWORD_KEY.as_ptr(), &mut password_ptr) };
  
--    if ret != PAM_SUCCESS || password_ptr.is_null() {
--        // Try to fall back to PAM_AUTHTOK, it may have been set by a previous
--        // module.
--        password_ptr = std::ptr::null();
--        let ret = unsafe { ffi::pam_get_item(pamh, PAM_AUTHTOK, &mut password_ptr) };
--        if ret != PAM_SUCCESS || password_ptr.is_null() {
--            tracing::debug!("No stashed password found in session");
--            return PAM_SUCCESS;
--        }
--    }
--
--    let password = unsafe { &*(password_ptr as *const Zeroizing<Vec<u8>>) };
-+    let fallback_password;
-+    let password = if ret == PAM_SUCCESS && !password_ptr.is_null() {
-+        unsafe { &*(password_ptr as *const Zeroizing<Vec<u8>>) }
-+    } else {
-+        // PAM_AUTHTOK is a C string, not the boxed Vec stored by this module.
-+        fallback_password = match unsafe { get_auth_token(pamh) } {
-+            Ok(password) => password,
-+            Err(_) => {
-+                tracing::debug!("No password found in session");
-+                return PAM_SUCCESS;
-+            }
-+        };
-+        &fallback_password
-+    };
-     tracing::debug!(
--        "Retrieved stashed password of length {} bytes",
-+        "Retrieved session password of length {} bytes",
-         password.len()
-     );
- 
-@@ -266,8 +253,8 @@
+@@ -269,8 +254,8 @@
          }
      };
  
@@ -116,7 +83,7 @@ remove obsolete fork/credential-switch implementation tests.
          None => {
              tracing::error!("Failed to get credentials for user: {}", username);
              return PAM_SUCCESS;
-@@ -277,12 +264,9 @@
+@@ -280,12 +265,9 @@
      let message = PamMessage::unlock(username.clone(), password.to_vec());
  
      // Complete delivery before the caller can exit or unload the PAM module.
@@ -131,7 +98,7 @@ remove obsolete fork/credential-switch implementation tests.
          }
          Err(e) => {
              tracing::error!("Failed to send secret to oo7 daemon: {}", e);
-@@ -334,8 +318,8 @@
+@@ -334,8 +316,8 @@
              }
          };
  
@@ -142,7 +109,7 @@ remove obsolete fork/credential-switch implementation tests.
              None => {
                  tracing::error!("Failed to get credentials for user: {}", username);
                  return PAM_SYSTEM_ERR;
-@@ -384,10 +368,10 @@
+@@ -384,10 +366,10 @@
  
          // A password-changing application may exit immediately after PAM
          // returns.
@@ -826,7 +793,7 @@ remove obsolete fork/credential-switch implementation tests.
  use std::{
      ffi::{CStr, CString, c_char, c_int, c_void},
      fs,
-@@ -90,19 +88,23 @@
+@@ -117,19 +115,23 @@
              ),
          )
          .unwrap();
@@ -856,7 +823,7 @@ remove obsolete fork/credential-switch implementation tests.
          let username = unsafe { CStr::from_ptr((*pw).pw_name) }
              .to_str()
              .unwrap()
-@@ -117,21 +119,25 @@
+@@ -144,21 +146,25 @@
  
      /// Start a transaction for the current user, without a daemon listening.
      pub fn start(&self) -> Pam {
@@ -886,7 +853,7 @@ remove obsolete fork/credential-switch implementation tests.
                  user.as_ptr(),
                  &*conv,
                  confdir.as_ptr(),
-@@ -148,7 +154,6 @@
+@@ -175,7 +181,6 @@
  
      pub fn listen(&self) -> UnixListener {
          let listener = UnixListener::bind(&self.socket_path).unwrap();

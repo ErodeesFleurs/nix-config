@@ -1,10 +1,10 @@
 From: Fleurs Nix configuration
-Subject: [PATCH] Preserve the managed PAM processing acknowledgement on oo7 0.7.1
+Subject: [PATCH] Preserve the managed PAM processing acknowledgement on oo7 0.7.3
 
 The deployed managed PAM module waits for one byte: zero after successful
 processing, nonzero on failure. Replace the upstream framed response with
-that protocol and propagate write errors. Upstream already removed the
-listener-clone Drop which unlinked the shared socket; do not reapply it.
+that protocol and propagate write errors. Requests rejected before
+processing still close without an acknowledgement.
 
 --- a/src/pam_listener/mod.rs
 +++ b/src/pam_listener/mod.rs
@@ -122,10 +122,33 @@ listener-clone Drop which unlinked the shared socket; do not reapply it.
      }
 --- a/src/pam_listener/tests.rs
 +++ b/src/pam_listener/tests.rs
-@@ -36,19 +36,11 @@
-     stream.write_all(message_bytes).await?;
-     stream.flush().await?;
+@@ -43,31 +43,30 @@
+     socket_path: &std::path::Path,
+     message_bytes: &[u8],
+ ) -> Result<(), Box<dyn std::error::Error>> {
+-    let response = send_pam_bytes(socket_path, message_bytes).await?;
+-    if !response.success {
+-        return Err(format!("PAM operation failed: {}", response.error_message).into());
++    let acknowledgement = send_pam_bytes(socket_path, message_bytes).await?;
++    if acknowledgement != 0 {
++        return Err("PAM operation failed".into());
+     }
+     Ok(())
+ }
  
+-/// Send raw bytes on the PAM socket and read back the response, if any.
++/// Send raw bytes and require exactly one acknowledgement byte.
+ async fn send_pam_bytes(
+     socket_path: &std::path::Path,
+     message_bytes: &[u8],
+-) -> Result<PamResponse, Box<dyn std::error::Error>> {
++) -> std::io::Result<u8> {
+     use tokio::io::{AsyncReadExt, AsyncWriteExt};
+ 
+     let mut stream = tokio::net::UnixStream::connect(socket_path).await?;
+     stream.write_all(message_bytes).await?;
+-    stream.flush().await?;
+-
 -    // Read response
 -    let mut length_bytes = [0u8; 4];
 -    stream.read_exact(&mut length_bytes).await?;
@@ -134,20 +157,19 @@ listener-clone Drop which unlinked the shared socket; do not reapply it.
 -    let mut response_bytes = vec![0u8; response_length];
 -    stream.read_exact(&mut response_bytes).await?;
 -
--    let response = PamResponse::from_bytes(&response_bytes)?;
--
--    // Check if response indicates success or error
--    if !response.success {
--        return Err(format!("PAM operation failed: {}", response.error_message).into());
+-    Ok(PamResponse::from_bytes(&response_bytes)?)
 +    stream.shutdown().await?;
-+    let mut acknowledgement = [0u8; 1];
-+    stream.read_exact(&mut acknowledgement).await?;
-+    if acknowledgement[0] != 0 {
-+        return Err("PAM operation failed".into());
-     }
- 
-     Ok(())
-@@ -428,18 +420,5 @@
++
++    let acknowledgement = stream.read_u8().await?;
++    let mut trailing = [0u8; 1];
++    assert_eq!(
++        stream.read(&mut trailing).await?,
++        0,
++        "PAM acknowledgement must be exactly one byte"
++    );
++    Ok(acknowledgement)
+ }
+@@ -397,18 +396,5 @@
      assert_eq!(decoded.old_secret, b"old-pass");
      assert_eq!(decoded.new_secret, b"new-pass");
  
@@ -166,3 +188,45 @@ listener-clone Drop which unlinked the shared socket; do not reapply it.
 -
      Ok(())
  }
+@@ -566,16 +552,37 @@
+     let mut message = (payload.len() as u32).to_le_bytes().to_vec();
+     message.extend_from_slice(payload);
+ 
+-    let result = send_pam_bytes(&socket_path, &message).await;
+-    assert!(
+-        result.is_err(),
+-        "A malformed message should fail the connection"
++    let error = send_pam_bytes(&socket_path, &message).await.unwrap_err();
++    assert_eq!(
++        error.kind(),
++        std::io::ErrorKind::UnexpectedEof,
++        "A malformed message should close without an acknowledgement"
+     );
+ 
+     // The listener keeps serving valid messages afterwards
+     let secret = Secret::from("good-password");
+     let message = create_pam_message(PamOperation::Unlock, "testuser", &[], secret.as_bytes());
+     send_pam_message(&socket_path, &message).await?;
+ 
+     Ok(())
+ }
++
++#[tokio::test]
++async fn pam_acknowledgement_write_failure() -> Result<(), Box<dyn std::error::Error>> {
++    use tokio::io::AsyncWriteExt;
++
++    let temp_dir = tempfile::tempdir()?;
++    let server = crate::Service::new(temp_dir.path().to_path_buf(), None, false);
++    let listener = PamListener::new(server);
++    let (mut client, server_stream) = UnixStream::pair()?;
++    let message = create_pam_message(PamOperation::Unlock, "testuser", &[], b"test-password");
++    client.write_all(&message).await?;
++    drop(client);
++
++    // The complete request is still readable, but its acknowledgement cannot be delivered.
++    match listener.handle_connection(server_stream).await {
++        Err(Error::IO(e)) => assert_eq!(e.kind(), std::io::ErrorKind::BrokenPipe),
++        result => panic!("Expected acknowledgement write error, got {result:?}"),
++    }
++    Ok(())
++}

@@ -1,16 +1,15 @@
 From: Fleurs Nix configuration
-Subject: [PATCH] Preserve request-scoped queued GNOME unlocks on oo7 0.7.1
+Subject: [PATCH] Preserve request-scoped queued GNOME unlocks on oo7 0.7.3
 
-Upstream already has optional secrets and atomic prompt/session IDs. Keep
-independent actions, target lists and cancellation for overlapping requests;
-do not share one prompt. Recheck the collection when GCR selects each queued
-request, propagating action failures instead of reporting false completion.
-The native unencrypted-keyring path validates plaintext, so the obsolete
-blanket prohibition on unlocking without a secret is no longer needed.
+Keep independent actions, target lists and cancellation for overlapping
+requests. Recheck the collection when GCR selects each queued request;
+complete without retaining a password only if all targets are covered by
+that unlocked collection. Retire the request through GCR's normal callback
+lifecycle, and do not report success if an unlock or migration failed.
 
 --- a/src/gnome/prompter.rs
 +++ b/src/gnome/prompter.rs
-@@ -399,6 +399,14 @@
+@@ -399,6 +399,15 @@
      }
  
      async fn prompter_init(&self, prompt: &Prompt) -> Result<(), ServiceError> {
@@ -18,6 +17,7 @@ blanket prohibition on unlocking without a secret is no longer needed.
 +        if !matches!(completion, Ok(false)) {
 +            let prompter = GNOMEPrompterProxy::new(&self.service.connection()).await?;
 +            let path = self.path.clone();
++            // GCR calls PromptDone to retire both the prompt and its callback.
 +            tokio::spawn(async move { prompter.stop_prompting(&path).await });
 +            return completion.map(|_| ());
 +        }
@@ -25,6 +25,45 @@ blanket prohibition on unlocking without a secret is no longer needed.
          let connection = self.service.connection();
          let exchange = secret_exchange::begin(&self.public_key);
          self.exchange.set(exchange).unwrap();
+@@ -469,9 +478,11 @@
+         // needed
+         match prompt.role() {
+             PromptRole::Unlock => {
+-                if prompt.on_unlock_collection(secret).await? {
++                let completion = prompt.on_unlock_collection(secret).await;
++                if !matches!(completion, Ok(false)) {
+                     let path = self.path.clone();
+                     tokio::spawn(async move { prompter.stop_prompting(&path).await });
++                    completion?;
+                 } else {
+                     let attempts = self.failed_attempts.fetch_add(1, Ordering::Relaxed) + 1;
+                     if attempts >= MAX_UNLOCK_ATTEMPTS {
+@@ -481,8 +492,6 @@
+                         );
+                         self.prompter_dismissed(prompt.path().clone().into())
+                             .await?;
+-                        let path = self.path.clone();
+-                        tokio::spawn(async move { prompter.stop_prompting(&path).await });
+                     } else {
+                         let properties = Properties::for_unlock(
+                             prompt.label(),
+@@ -566,13 +575,14 @@
+         let path = self.path.clone();
+         let prompter = GNOMEPrompterProxy::new(&self.service.connection()).await?;
+ 
+-        tokio::spawn(async move { prompter.stop_prompting(&path).await });
+         let signal_emitter = self.service.signal_emitter(prompt_path)?;
+         let result = wire::Variant::new::<Vec<OwnedObjectPath>>(vec![])
+             .try_into_owned()
+             .unwrap();
+ 
+-        tokio::spawn(async move { Prompt::completed(&signal_emitter, true, result).await });
++        let completion = Prompt::completed(&signal_emitter, true, result).await;
++        tokio::spawn(async move { prompter.stop_prompting(&path).await });
++        completion?;
+         Ok(())
+     }
+ }
 --- a/src/prompt/mod.rs
 +++ b/src/prompt/mod.rs
 @@ -86,6 +86,8 @@
@@ -36,33 +75,53 @@ blanket prohibition on unlocking without a secret is no longer needed.
      /// GNOME Specific
      #[cfg(any(feature = "gnome_native_crypto", feature = "gnome_openssl_crypto"))]
      gnome_callback: Arc<OnceCell<GNOMEPrompterCallback>>,
-@@ -187,6 +189,7 @@
+@@ -171,22 +173,13 @@
+         let index = service.prompt_index();
+         let path =
+             OwnedObjectPath::try_from(format!("/org/freedesktop/secrets/prompt/p{index}")).unwrap();
+-        Self::with_path(service, role, label, collection, path)
+-    }
+-
+-    pub fn with_path(
+-        service: Service,
+-        role: PromptRole,
+-        label: String,
+-        collection: Option<crate::collection::Collection>,
+-        path: OwnedObjectPath,
+-    ) -> Self {
+         Self {
+             path,
+             service,
              role,
              label,
              collection,
-+            single_collection: true,
++            single_collection: false,
              #[cfg(any(feature = "gnome_native_crypto", feature = "gnome_openssl_crypto"))]
              gnome_callback: Default::default(),
              #[cfg(any(feature = "plasma_native_crypto", feature = "plasma_openssl_crypto"))]
-@@ -221,6 +224,53 @@
+@@ -219,6 +212,55 @@
+     /// Take the action, consuming it so it can only be executed once
+     async fn take_action(&self) -> Option<PromptAction> {
          self.action.lock().await.take()
-     }
- 
-+    pub fn with_unlock_targets(mut self, objects: &[OwnedObjectPath]) -> Self {
-+        let collection = self.collection().expect("Unlock requires a collection");
-+        let path = collection.path().as_str();
-+        self.single_collection = objects.iter().all(|object| {
-+            object.as_str() == path
-+                || object
-+                    .as_str()
-+                    .strip_prefix(path)
-+                    .is_some_and(|suffix| suffix.starts_with('/'))
++    }
++
++    pub(crate) fn with_unlock_targets(mut self, objects: &[OwnedObjectPath]) -> Self {
++        self.single_collection = self.collection().is_some_and(|collection| {
++            let path = collection.path().as_str();
++            objects.iter().all(|object| {
++                object.as_str() == path
++                    || object
++                        .as_str()
++                        .strip_prefix(path)
++                        .is_some_and(|suffix| suffix.starts_with('/'))
++            })
 +        });
 +        self
 +    }
 +
-+    /// Recheck after GCR selects a queued request, without retaining a password.
-+    pub async fn complete_if_unlocked(&self) -> Result<bool, ServiceError> {
++    /// Recheck after GCR selects this request, without storing the password.
++    #[cfg(any(feature = "gnome_native_crypto", feature = "gnome_openssl_crypto"))]
++    pub(crate) async fn complete_if_unlocked(&self) -> Result<bool, ServiceError> {
 +        if self.role != PromptRole::Unlock
 +            || !self.single_collection
 +            || self
@@ -73,11 +132,11 @@ blanket prohibition on unlocking without a secret is no longer needed.
 +        {
 +            return Ok(false);
 +        }
-+        self.complete_action(None).await?;
++        self.complete_unlock_action(None).await?;
 +        Ok(true)
 +    }
 +
-+    async fn complete_action(&self, secret: Option<Secret>) -> Result<(), ServiceError> {
++    async fn complete_unlock_action(&self, secret: Option<Secret>) -> Result<(), ServiceError> {
 +        let action = self
 +            .take_action()
 +            .await
@@ -85,7 +144,7 @@ blanket prohibition on unlocking without a secret is no longer needed.
 +        match action.execute(secret).await {
 +            Ok(result) => {
 +                let emitter = self.service.signal_emitter(self.path().to_owned())?;
-+                Prompt::completed(&emitter, false, result).await?;
++                Self::completed(&emitter, false, result).await?;
 +                Ok(())
 +            }
 +            Err(err) => {
@@ -93,12 +152,10 @@ blanket prohibition on unlocking without a secret is no longer needed.
 +                Err(err)
 +            }
 +        }
-+    }
-+
-     pub async fn on_unlock_collection(&self, secret: Option<Secret>) -> Result<bool, ServiceError> {
-         debug_assert_eq!(self.role, PromptRole::Unlock);
+     }
  
-@@ -263,21 +313,7 @@
+     pub async fn on_unlock_collection(&self, secret: Option<Secret>) -> Result<bool, ServiceError> {
+@@ -280,27 +322,7 @@
          if is_valid {
              tracing::debug!("Keyring secret matches for {label}.");
  
@@ -109,7 +166,13 @@ blanket prohibition on unlocking without a secret is no longer needed.
 -            };
 -
 -            // Execute the unlock action after successful validation
--            let result_value = action.execute(secret).await?;
+-            let result_value = match action.execute(secret).await {
+-                Ok(value) => value,
+-                Err(err) => {
+-                    self.emit_dismissed().await;
+-                    return Err(err);
+-                }
+-            };
 -
 -            let prompt_path = self.path().to_owned();
 -            let signal_emitter = self.service.signal_emitter(&prompt_path)?;
@@ -117,13 +180,13 @@ blanket prohibition on unlocking without a secret is no longer needed.
 -                tracing::debug!("Unlock prompt completed.");
 -                let _ = Prompt::completed(&signal_emitter, false, result_value).await;
 -            });
-+            self.complete_action(secret).await?;
++            self.complete_unlock_action(secret).await?;
              Ok(true)
          } else {
              tracing::error!("Keyring {label} failed to unlock, incorrect secret.");
 --- a/src/service/mod.rs
 +++ b/src/service/mod.rs
-@@ -64,8 +64,6 @@
+@@ -65,8 +65,6 @@
      prompt_index: Arc<AtomicU32>,
      // pending collection creations: prompt_path -> (label, alias)
      pending_collections: Arc<Mutex<HashMap<OwnedObjectPath, (String, String)>>>,
@@ -132,7 +195,7 @@ blanket prohibition on unlocking without a secret is no longer needed.
      // pending keyring migrations: name -> migration
      pub(crate) pending_migrations: Arc<Mutex<HashMap<String, PendingMigration>>>,
      // Data directory for keyrings (e.g., ~/.local/share or test temp dir)
-@@ -245,42 +243,13 @@
+@@ -246,31 +244,6 @@
          tracing::info!("Unlock requested for {} objects.", objects.len());
          let (unlocked, not_unlocked) = self.set_locked(false, &objects).await?;
          if !not_unlocked.is_empty() {
@@ -161,9 +224,12 @@ blanket prohibition on unlocking without a secret is no longer needed.
 -            }
 -            drop(pending);
 -
--            // Extract the label and collection before creating the prompt
-             let label = self.extract_label_from_objects(&not_unlocked).await;
-             let collection = self.extract_collection_from_objects(&not_unlocked).await;
+             let collection = self.collection_for_objects(&not_unlocked).await;
+             let label = if let Some(c) = &collection {
+                 c.label().await
+@@ -278,24 +251,16 @@
+                 String::default()
+             };
  
 -            let prompt = Prompt::with_path(
 -                self.clone(),
@@ -172,61 +238,27 @@ blanket prohibition on unlocking without a secret is no longer needed.
 -                collection,
 -                prompt_path,
 -            );
-+            // Keep cancellation and completion scoped to this request.
++            // Keep cancellation, action and completion scoped to this request.
 +            let prompt = Prompt::new(self.clone(), PromptRole::Unlock, label, collection)
 +                .await
 +                .with_unlock_targets(&not_unlocked);
              let path = OwnedObjectPath::from(prompt.path().clone());
  
-             // Create the unlock action
-@@ -348,12 +317,12 @@
-                                         migration_name,
-                                         e
-                                     );
--                                    let _ = collection.set_locked(false, secret.clone()).await;
-+                                    collection.set_locked(false, secret.clone()).await?;
-                                 }
-                             }
-                         } else {
-                             // Normal unlock
--                            let _ = collection.set_locked(false, secret.clone()).await;
-+                            collection.set_locked(false, secret.clone()).await?;
-                         }
-                     } else {
-                         // Try to find as item within collections
-@@ -373,28 +342,22 @@
+             let service = self.clone();
+-            let not_unlocked_for_action = not_unlocked.clone();
+             let action = PromptAction::new(move |secret: Option<Secret>| async move {
+-                service
+-                    .perform_unlock(&not_unlocked_for_action, secret)
+-                    .await;
+-                Ok(Variant::new(not_unlocked_for_action)
+-                    .try_into_owned()
+-                    .unwrap())
++                service.perform_unlock(&not_unlocked, secret).await?;
++                Ok(Variant::new(not_unlocked).try_into_owned().unwrap())
+             });
  
-                         if let Some((collection, item, is_locked)) = found_collection {
-                             if is_locked {
--                                let _ = collection.set_locked(false, secret.clone()).await;
-+                                collection.set_locked(false, secret.clone()).await?;
-                             } else {
-                                 let keyring = collection.keyring.read().await;
-                                 match keyring.as_ref() {
-                                     Some(k) if !k.is_locked() => {
--                                        let _ = item.set_locked(false, k.as_unlocked()).await;
-+                                        item.set_locked(false, k.as_unlocked()).await?;
-                                     }
-                                     _ => {
-                                         drop(keyring);
--                                        let _ = collection.set_locked(false, secret.clone()).await;
-+                                        collection.set_locked(false, secret.clone()).await?;
-                                     }
-                                 }
-                             }
-                         }
-                     }
-                 }
--                {
--                    let mut pending = service.pending_unlocks.lock().await;
--                    for obj in &not_unlocked_for_action {
--                        pending.remove(obj);
--                    }
--                }
-                 Ok(Variant::new(not_unlocked_for_action)
-                     .try_into_owned()
-                     .unwrap())
-@@ -592,7 +555,6 @@
+             prompt.set_action(action).await;
+@@ -487,7 +452,6 @@
              prompts: Arc::new(Mutex::new(HashMap::new())),
              prompt_index: Arc::new(AtomicU32::new(0)),
              pending_collections: Arc::new(Mutex::new(HashMap::new())),
@@ -234,76 +266,195 @@ blanket prohibition on unlocking without a secret is no longer needed.
              pending_migrations: Arc::new(Mutex::new(HashMap::new())),
              data_dir,
              pam_socket,
+--- a/src/service/locking.rs
++++ b/src/service/locking.rs
+@@ -161,7 +161,11 @@
+         self.pending_migrations.lock().await.contains_key(name)
+     }
+ 
+-    pub(crate) async fn perform_unlock(&self, objects: &[OwnedObjectPath], secret: Option<Secret>) {
++    pub(crate) async fn perform_unlock(
++        &self,
++        objects: &[OwnedObjectPath],
++        secret: Option<Secret>,
++    ) -> Result<(), ServiceError> {
+         for object in objects {
+             let collection = {
+                 let collections = self.collections.lock().await;
+@@ -169,9 +173,7 @@
+             };
+ 
+             if let Some(collection) = collection {
+-                if let Err(e) = self.unlock_collection(&collection, secret.clone()).await {
+-                    tracing::warn!("Failed to unlock collection {}: {}", collection.path(), e);
+-                }
++                self.unlock_collection(&collection, secret.clone()).await?;
+             } else {
+                 // Try to find as item within collections
+                 let collections = self.collections.lock().await;
+@@ -180,7 +182,7 @@
+                     if let Some(item) = collection.item_from_path(object).await {
+                         found_collection = Some((
+                             collection.clone(),
+-                            item.clone(),
++                            item,
+                             collection.is_locked().await,
+                         ));
+                         break;
+@@ -190,41 +192,24 @@
+ 
+                 if let Some((collection, item, is_locked)) = found_collection {
+                     if is_locked {
+-                        if let Err(e) = self.unlock_collection(&collection, secret.clone()).await {
+-                            tracing::warn!(
+-                                "Failed to unlock collection {}: {}",
+-                                collection.path(),
+-                                e
+-                            );
+-                        }
++                        self.unlock_collection(&collection, secret.clone()).await?;
+                     } else {
+                         let keyring = collection.keyring.read().await;
+                         match keyring.as_ref() {
+                             Some(k) if !k.is_locked() => {
+-                                let _ = item.set_locked(false, k.as_unlocked()).await;
++                                item.set_locked(false, k.as_unlocked()).await?;
+                             }
+                             _ => {
+                                 drop(keyring);
+-                                if let Err(e) =
+-                                    self.unlock_collection(&collection, secret.clone()).await
+-                                {
+-                                    tracing::warn!(
+-                                        "Failed to unlock collection {}: {}",
+-                                        collection.path(),
+-                                        e
+-                                    );
+-                                }
+-                            }
+-                        }
+-                    }
+-                }
+-            }
+-        }
+-
+-        let mut pending = self.pending_unlocks.lock().await;
+-        for obj in objects {
+-            pending.remove(obj);
+-        }
++                                self.unlock_collection(&collection, secret.clone()).await?;
++                            }
++                        }
++                    }
++                }
++            }
++        }
++
++        Ok(())
+     }
+ 
+     pub async fn migrate_pending_keyrings(&self, secret: &Secret) -> Vec<String> {
 --- a/src/prompt/tests.rs
 +++ b/src/prompt/tests.rs
-@@ -99,3 +99,64 @@
+@@ -97,6 +97,95 @@
+         "Prompt should be removed from service after dismissal"
+     );
  
-     Ok(())
- }
++    Ok(())
++}
 +
++#[cfg(any(feature = "gnome_native_crypto", feature = "gnome_openssl_crypto"))]
++async fn finish_gnome_unlock(
++    setup: &TestServiceSetup,
++    path: &super::OwnedObjectPath,
++) -> Result<Result<Vec<super::OwnedObjectPath>, oo7::dbus::Error>, Box<dyn std::error::Error>> {
++    use tokio::time::{Duration, sleep, timeout};
++
++    let registered = setup.server.prompt(path).await.unwrap();
++    let proxy = oo7::dbus::api::Prompt::new(&setup.client_conn, path.clone())
++        .await?
++        .unwrap();
++    let result = timeout(Duration::from_secs(2), proxy.receive_completed(None)).await?;
++    let callback = registered.gnome_callback.get().unwrap();
++    let object_server = setup.server.object_server();
++    timeout(Duration::from_secs(2), async {
++        while setup.server.prompt(path).await.is_some()
++            || object_server
++                .interface::<_, super::GNOMEPrompterCallback>(callback.path())
++                .await
++                .is_ok()
++        {
++            sleep(Duration::from_millis(1)).await;
++        }
++    })
++    .await?;
++    Ok(result.and_then(|result| Vec::try_from(result).map_err(Into::into)))
++}
++
++#[cfg(any(feature = "gnome_native_crypto", feature = "gnome_openssl_crypto"))]
 +#[tokio::test]
 +async fn queued_unlocks_keep_independent_cancellation() -> Result<(), Box<dyn std::error::Error>> {
 +    let setup = TestServiceSetup::plain_session(true).await?;
-+    let collection = setup.default_collection().await?;
-+    let path: super::OwnedObjectPath = collection.inner().path().to_owned().into();
++    let collection = &setup.collections[0];
++    let path = super::OwnedObjectPath::from(collection.inner().path().to_owned());
 +    setup.lock_collection(collection).await?;
 +
 +    let (_, first) = setup.server.unlock(vec![path.clone()]).await?;
 +    let (_, second) = setup.server.unlock(vec![path.clone()]).await?;
 +    let (_, queued) = setup.server.unlock(vec![path.clone()]).await?;
 +    assert_ne!(first, second);
++    assert_ne!(first, queued);
 +    assert_ne!(second, queued);
 +
-+    let first_prompt = oo7::dbus::api::Prompt::new(&setup.client_conn, first.clone())
-+        .await?
-+        .unwrap();
-+    first_prompt.dismiss().await?;
-+    assert!(setup.server.prompt(&first).await.is_none());
++    setup.set_password_accept(false).await;
++    assert!(matches!(
++        finish_gnome_unlock(&setup, &first).await?,
++        Err(oo7::dbus::Error::Dismissed)
++    ));
++    assert!(collection.is_locked().await?);
 +
-+    let second_prompt = setup.server.prompt(&second).await.unwrap();
-+    assert!(!second_prompt.complete_if_unlocked().await?);
-+    assert!(
-+        second_prompt
-+            .on_unlock_collection(setup.keyring_secret.clone())
-+            .await?
-+    );
++    setup.set_password_accept(true).await;
++    assert_eq!(finish_gnome_unlock(&setup, &second).await??, [path.clone()]);
 +    assert!(!collection.is_locked().await?);
 +
-+    let queued_prompt = setup.server.prompt(&queued).await.unwrap();
-+    assert!(queued_prompt.complete_if_unlocked().await?);
-+    assert!(!collection.is_locked().await?);
++    // This would dismiss the request if it incorrectly showed a second UI.
++    setup.set_password_accept(false).await;
++    assert_eq!(finish_gnome_unlock(&setup, &queued).await??, [path]);
 +    Ok(())
 +}
 +
++#[cfg(any(feature = "gnome_native_crypto", feature = "gnome_openssl_crypto"))]
 +#[tokio::test]
 +async fn queued_unlock_does_not_skip_other_collection() -> Result<(), Box<dyn std::error::Error>> {
 +    let setup = TestServiceSetup::plain_session(true).await?;
-+    for collection in &setup.collections {
-+        setup.lock_collection(collection).await?;
-+    }
-+    let paths = setup
-+        .collections
-+        .iter()
-+        .map(|collection| collection.inner().path().to_owned().into())
-+        .collect();
-+    let (_, prompt_path) = setup.server.unlock(paths).await?;
-+    let prompt = setup.server.prompt(&prompt_path).await.unwrap();
-+    let collection = prompt.collection().unwrap();
-+    collection
-+        .set_locked(false, setup.keyring_secret.clone())
++    let first = &setup.collections[0];
++    let second = setup
++        .service_api
++        .create_collection("Second Keyring", None, None)
 +        .await?;
-+    assert!(!prompt.complete_if_unlocked().await?);
-+    assert!(
-+        setup
-+            .collections
-+            .iter()
-+            .any(|other| other.inner().path() != collection.path())
-+    );
-+    Ok(())
-+}
---- a/src/service/tests.rs
-+++ b/src/service/tests.rs
-@@ -1801,15 +1801,14 @@
++    let secret = setup.create_dbus_secret("item-secret")?;
++    second
++        .create_item("Second Item", &[("app", "test")], &secret, false, None)
++        .await?;
++    setup.lock_collection(first).await?;
++    setup.lock_collection(&second).await?;
++
++    let targets = vec![
++        super::OwnedObjectPath::from(first.inner().path().to_owned()),
++        super::OwnedObjectPath::from(second.inner().path().to_owned()),
++    ];
++    let (_, prompt_path) = setup.server.unlock(targets.clone()).await?;
++    setup.unlock_collection(first).await?;
++    assert!(second.is_locked().await?);
++
++    assert_eq!(finish_gnome_unlock(&setup, &prompt_path).await??, targets);
++    assert!(!second.is_locked().await?);
+     Ok(())
+ }
+ 
+--- a/src/service/tests/locking.rs
++++ b/src/service/tests/locking.rs
+@@ -357,32 +357,29 @@
  
  #[cfg(any(feature = "gnome_native_crypto", feature = "gnome_openssl_crypto"))]
  #[tokio::test]
@@ -323,7 +474,78 @@ blanket prohibition on unlocking without a secret is no longer needed.
  }
  
  #[cfg(any(feature = "gnome_native_crypto", feature = "gnome_openssl_crypto"))]
-@@ -1925,7 +1924,7 @@
+ #[tokio::test]
+-async fn concurrent_item_unlock_creates_single_prompt_gnome()
+--> Result<(), Box<dyn std::error::Error>> {
+-    concurrent_item_unlock_creates_single_prompt_impl(PrompterType::GNOME).await
++async fn concurrent_unlock_items_gnome() -> Result<(), Box<dyn std::error::Error>> {
++    concurrent_unlock_items_impl(PrompterType::GNOME).await
+ }
+ 
+ #[cfg(any(feature = "plasma_native_crypto", feature = "plasma_openssl_crypto"))]
+ #[tokio::test]
+-async fn concurrent_item_unlock_creates_single_prompt_plasma()
+--> Result<(), Box<dyn std::error::Error>> {
+-    concurrent_item_unlock_creates_single_prompt_impl(PrompterType::Plasma).await
+-}
+-
+-async fn concurrent_item_unlock_creates_single_prompt_impl(
++async fn concurrent_unlock_items_plasma() -> Result<(), Box<dyn std::error::Error>> {
++    concurrent_unlock_items_impl(PrompterType::Plasma).await
++}
++
++async fn concurrent_unlock_items_impl(
+     prompter_type: PrompterType,
+ ) -> Result<(), Box<dyn std::error::Error>> {
+     let setup = TestServiceSetup::plain_session(true).await?;
+@@ -399,6 +396,15 @@
+             None,
+         )
+         .await?;
++    let other_item = collection
++        .create_item(
++            "other-item",
++            &HashMap::from([("app", "other")]),
++            &dbus_secret,
++            false,
++            None,
++        )
++        .await?;
+ 
+     setup.lock_collection(collection).await?;
+     assert!(collection.is_locked().await?);
+@@ -409,20 +415,22 @@
+         .await;
+ 
+     let item_path = item.inner().path().to_owned();
++    let other_path = other_item.inner().path().to_owned();
+     let paths1 = [item_path.clone()];
+-    let paths2 = [item_path];
++    let paths2 = [item_path.clone(), other_path.clone()];
+     let (r1, r2) = tokio::join!(
+         setup.service_api.unlock(&paths1, None),
+         setup.service_api.unlock(&paths2, None),
+     );
+ 
+-    let _unlocked1 = r1?;
+-    let _unlocked2 = r2?;
+-
+-    assert!(
+-        !collection.is_locked().await?,
+-        "Collection should be unlocked after concurrent item unlock requests"
+-    );
++    assert_eq!(r1?, [OwnedObjectPath::from(item_path.clone())]);
++    let unlocked2 = r2?;
++    assert_eq!(unlocked2.len(), 2);
++    assert!(unlocked2.contains(&item_path.into()));
++    assert!(unlocked2.contains(&other_path.into()));
++    assert!(!collection.is_locked().await?);
++    assert!(!item.is_locked().await?);
++    assert!(!other_item.is_locked().await?);
+ 
+     Ok(())
+ }
+@@ -481,7 +489,7 @@
      Ok(())
  }
  
@@ -332,3 +554,31 @@ blanket prohibition on unlocking without a secret is no longer needed.
      prompter_type: PrompterType,
  ) -> Result<(), Box<dyn std::error::Error>> {
      let setup = TestServiceSetup::plain_session(true).await?;
+@@ -508,9 +516,9 @@
+         setup.service_api.unlock(&paths2, None),
+     );
+ 
+-    // Both should succeed (not panic the daemon).
+-    let _unlocked1 = r1?;
+-    let _unlocked2 = r2?;
++    // Both should report the requested path.
++    assert_eq!(r1?, [OwnedObjectPath::from(paths1[0].clone())]);
++    assert_eq!(r2?, [OwnedObjectPath::from(paths2[0].clone())]);
+ 
+     // The collection should be unlocked.
+     assert!(
+--- a/src/service/tests/discovery.rs
++++ b/src/service/tests/discovery.rs
+@@ -519,10 +519,11 @@
+     // Call perform_unlock directly with a wrong secret, bypassing the
+     // prompt validation
+     let path = OwnedObjectPath::from(legacy_collection.path().to_owned());
+-    setup
++    let result = setup
+         .server
+         .perform_unlock(&[path], Some(Secret::from("wrong-password")))
+         .await;
++    assert!(result.is_err(), "Failed migration should be reported");
+ 
+     assert!(
+         legacy_collection.is_locked().await,
