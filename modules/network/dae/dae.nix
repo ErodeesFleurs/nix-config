@@ -2,7 +2,6 @@
   config,
   lib,
   pkgs,
-  inputs,
   ...
 }:
 
@@ -193,7 +192,36 @@ in
     services.dae = {
       inherit (cfg) enable;
 
-      package = inputs.daeuniverse.packages.${pkgs.stdenv.hostPlatform.system}.dae-unstable;
+      # 优先用 nixpkgs；其版本落后时，使用上游发布的 x86-64-v2 包。
+      package =
+        let
+          version = "2.1.3";
+        in
+        if lib.versionAtLeast pkgs.dae.version version then
+          pkgs.dae
+        else
+          pkgs.stdenvNoCC.mkDerivation {
+            pname = "dae";
+            inherit version;
+            src = pkgs.fetchurl {
+              url = "https://github.com/daeuniverse/dae/releases/download/v${version}/dae-linux-x86_64_v2_sse.tar.xz";
+              hash = "sha256-1U1pvT39OVGE7610/Rid7i+asPcx9ydwB8x7BAPLxOc=";
+            };
+            sourceRoot = ".";
+            dontConfigure = true;
+            dontBuild = true;
+            dontStrip = true;
+            installPhase = ''
+              install -Dm755 usr/bin/dae "$out/bin/dae"
+              unit="$out/lib/systemd/system/dae.service"
+              install -Dm644 usr/lib/systemd/system/dae.service "$unit"
+              substituteInPlace "$unit" --replace-fail /usr/bin/dae "$out/bin/dae"
+            '';
+            meta = pkgs.dae.meta // {
+              platforms = [ "x86_64-linux" ];
+              sourceProvenance = [ lib.sourceTypes.binaryNativeCode ];
+            };
+          };
 
       openFirewall = {
         enable = false;
