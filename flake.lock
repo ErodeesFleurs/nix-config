@@ -449,6 +449,7 @@
         "nixpkgs": "nixpkgs",
         "openlogi": "openlogi",
         "systems": "systems",
+        "uu4nix": "uu4nix",
         "vicinae": "vicinae"
       }
     },
@@ -569,6 +570,26 @@
       "original": {
         "owner": "numtide",
         "repo": "treefmt-nix",
+        "type": "github"
+      }
+    },
+    "uu4nix": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1786030568,
+        "narHash": "sha256-wF3jU6rvc5CBJQ71RzJK+TVGYguuQiqp9t38ExKpXf0=",
+        "owner": "ForkKILLET",
+        "repo": "uu4nix",
+        "rev": "b302ffa5cd088699dcebafd52ceead3d1a208576",
+        "type": "github"
+      },
+      "original": {
+        "owner": "ForkKILLET",
+        "repo": "uu4nix",
         "type": "github"
       }
     },

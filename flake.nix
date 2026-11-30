@@ -44,6 +44,10 @@
       inputs.nixpkgs.follows = "nixpkgs";
       inputs.flake-parts.follows = "flake-parts";
     };
+    uu4nix = {
+      url = "github:ForkKILLET/uu4nix";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
     nixos-hardware = {
       url = "github:NixOS/nixos-hardware";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -106,6 +110,7 @@
             "steam-run"
             "steamcmd"
             "proton-ge-bin"
+            "uuplugin"
             "asterbound"
             "openstarbound-sdks"
             # IM / 工具
