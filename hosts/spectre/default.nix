@@ -1,14 +1,8 @@
 # Spectre 主机配置（共享配置在 ../common/）
-{
-  inputs,
-  lib,
-  pkgs,
-  ...
-}:
+{ lib, pkgs, ... }:
 
 {
   imports = [
-    inputs.uu4nix.nixosModules.uuplugin
     ./hardware-configuration.nix
     ./impermanence.nix
     ./users.nix
@@ -16,12 +10,7 @@
   ];
 
   modules.network.wlan.host-name = "spectre";
-
-  services.uuplugin = {
-    enable = true;
-    # 保留 dae 分流，不替所有 root 进程添加 IPv4 直连规则。
-    bypassSystemTun = false;
-  };
+  modules.network.uuplugin.enable = true;
 
   # 同时最多两个构建，每个六线程，给桌面与开发工具保留余量。
   nix.settings = {
