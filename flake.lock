@@ -121,11 +121,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1795940273,
-        "narHash": "sha256-903NfqeFdJcdtQgS5ZqL/IpqbvYHG0mEMjbjSMFNlEo=",
+        "lastModified": 1796111390,
+        "narHash": "sha256-QdBkaLyDTIUWb5jwjb7/+MuCDgLsNUyztLzZRrYT+Jk=",
         "owner": "ErodeesFleurs",
         "repo": "fleurs-nur",
-        "rev": "2ab310ad73a7e69a962dd2aa97fb14989637fc02",
+        "rev": "21db90e3c4373a21a9b0c3270d7622a45c1a3e66",
         "type": "github"
       },
       "original": {
@@ -141,11 +141,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1795827905,
-        "narHash": "sha256-Udjs2j0EkvK+qGXKHRIQwXWRgzNBIl4oXSUktuOzbmQ=",
+        "lastModified": 1796066311,
+        "narHash": "sha256-eJpMNE/0ncEv/deNrr8wxhF4E/LZqHeDFDOkumUoR8c=",
         "owner": "nix-community",
         "repo": "home-manager",
-        "rev": "5f5abf5eb8de62d954232f3797b5bf4505656b91",
+        "rev": "84b10ba48b25ae0e8a87867684e5f025f550db58",
         "type": "github"
       },
       "original": {
@@ -189,11 +189,11 @@
         "treefmt-nix": "treefmt-nix"
       },
       "locked": {
-        "lastModified": 1796000641,
-        "narHash": "sha256-R0E+07hyoXfifkGtHAfhS6ymJ1oE5qXGwwZ8LCE42tw=",
+        "lastModified": 1796023183,
+        "narHash": "sha256-ztHGYLB6srW8YYeEIFwNIkO5GxJb9gZnSoTh1c2t6d4=",
         "owner": "numtide",
         "repo": "llm-agents.nix",
-        "rev": "541bbe7336b8a40a5ed2908887fc18d983015441",
+        "rev": "e9bd83900ed60d13f70c85a69de5d7e39d2fe2bd",
         "type": "github"
       },
       "original": {
@@ -298,11 +298,11 @@
         "treefmt-nix": "treefmt-nix_2"
       },
       "locked": {
-        "lastModified": 1795982266,
-        "narHash": "sha256-sk9MIB3cgpVih+Pj6K2ipWOLRliZpcFeZ2nq/p8mYNM=",
+        "lastModified": 1796088040,
+        "narHash": "sha256-DZtkepjTjvirqKAyKLm4qbj902HLw5399ZGpeftj1HA=",
         "owner": "kaylorben",
         "repo": "nixcord",
-        "rev": "e1d94ed4466138631f6b8b9615d57184b32d110f",
+        "rev": "5ce1c32916695f15e2ec2672c6af32810c81bfda",
         "type": "github"
       },
       "original": {
@@ -420,11 +420,11 @@
       },
       "locked": {
         "dir": "packaging",
-        "lastModified": 1796006499,
-        "narHash": "sha256-1DmccXhPzb+kIWYtyavHwBttEpmv3cvw8PqewdBWPKo=",
+        "lastModified": 1796016464,
+        "narHash": "sha256-1Y9FgJnQDbMBLGMbvN6wWezuV11VueXG7zEHr0sCc/o=",
         "owner": "AprilNEA",
         "repo": "OpenLogi",
-        "rev": "6a2c6fed6da4e6a8098ab4ad8c0240a9010f6ea1",
+        "rev": "88a89f4394a3f3e30979d415772fe2626d244b74",
         "type": "github"
       },
       "original": {
@@ -605,11 +605,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1795965783,
-        "narHash": "sha256-066+G2ouR64XI43CtzEae9Ll+4zfJuX2QnUGnOx+IW4=",
+        "lastModified": 1796042406,
+        "narHash": "sha256-jHNaaLmInwosZzGK4J62c1xuKQOQX4VG7Qlz4iU7iX4=",
         "owner": "vicinaehq",
         "repo": "vicinae",
-        "rev": "40888d7f1d6d86d4eed9359105dc1d788990faa9",
+        "rev": "41e761197ddf9d9b1d415d82094165a4531d117b",
         "type": "github"
       },
       "original": {

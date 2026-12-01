@@ -38,16 +38,10 @@
               let
                 game = import file ({ inherit pkgs; inherit (pkgs) fetchFromGitHub; } // args);
               in
-              (game.override {
+              game.override {
                 discordSupport = pkgs.stdenv.hostPlatform.isx86_64;
                 discordApplicationId = "1576534927644557322";
-              }).overrideAttrs (old: {
-                # 0.1.5.1 configures frontend_tests before the Discord wrapper target exists.
-                postPatch = old.postPatch + ''
-                  substituteInPlace source/test/CMakeLists.txt \
-                    --replace-fail 'if(TARGET star_application)' 'if(STAR_ENABLE_DISCORD_INTEGRATION)'
-                '';
-              });
+              };
         }
       );
   };
