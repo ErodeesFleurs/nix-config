@@ -116,11 +116,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796111390,
-        "narHash": "sha256-QdBkaLyDTIUWb5jwjb7/+MuCDgLsNUyztLzZRrYT+Jk=",
+        "lastModified": 1796373364,
+        "narHash": "sha256-Hx++d3/ojoEAlqTSKFWOLynJbgRxTM7pJl4vgVY7IGs=",
         "owner": "ErodeesFleurs",
         "repo": "fleurs-nur",
-        "rev": "21db90e3c4373a21a9b0c3270d7622a45c1a3e66",
+        "rev": "02d7728076228962df18d5c12071f14ac1cc6052",
         "type": "github"
       },
       "original": {
