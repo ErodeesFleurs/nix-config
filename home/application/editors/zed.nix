@@ -55,6 +55,7 @@ in
         "zig"
         "ron"
         "hyprlang"
+        "glsl"
       ];
 
       userSettings = lib.mkMerge [
