@@ -26,10 +26,6 @@
   };
   users.users.root = {
     hashedPasswordFile = config.age.secrets.vps-root-password.path;
-    openssh.authorizedKeys.keys = [
-      "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHvb93FRr1GI3AwH3P0endhZ82g/bxG+/KYQBNM+/Yya openstarbound-remote-builder"
-      "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOu0mw6NNUXavOeEEBCvW9wiFkZBWQN6kmDXgYrfy/52 openstarbound-builder"
-    ];
   };
 
   security.sudo.enable = false;
