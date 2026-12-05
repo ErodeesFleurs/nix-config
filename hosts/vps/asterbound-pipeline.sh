@@ -76,20 +76,38 @@ if ! $inside; then
 fi
 
 # Compiler lookup by name in an old cache is not proof of ABI compatibility.
-# Refuse to adopt unrelated artifacts, and never erase them if inputs change.
+# The worker holds the workspace lock across rotation and the subsequent build.
+prepare_tree() {
+  local key=$1 marker=$tree/.asterbound-native-env previous archive tracked
+  if [[ -e $marker || -L $marker ]]; then
+    [[ -f $marker && -O $marker && ! -L $marker ]] || die 'invalid native environment marker'
+    previous=$(<"$marker")
+    [[ $previous =~ ^[[:xdigit:]]{64}'  -'$ ]] || die 'unrecognized native environment marker'
+    if [[ $previous != "$key" ]]; then
+      tracked=$(git ls-files -- build/native dist)
+      [[ -z $tracked ]] || die 'refusing to archive tracked outputs'
+      archive=$(mktemp -d -- "${PWD%/*}/native-archive.XXXXXXXX")
+      printf 'environment changed: archiving outputs in %s\n' "$archive"
+      # Move the tree with its marker last. An interruption cannot leave an old
+      # dist next to a freshly marked tree. Never copy across filesystems.
+      if [[ -d dist ]]; then mv --no-copy -T -- dist "$archive/dist"; fi
+      mv --no-copy -T -- "$tree" "$archive/build-native"
+    fi
+  fi
+  if [[ ! -f $marker ]]; then
+    mkdir -p -- "$tree"
+    [[ -z $(find "$tree" -mindepth 1 -print -quit) ]] || die 'refusing to reuse an unmarked build/native; archive it while idle'
+    printf '%s\n' "$key" > "$marker.tmp" && mv -T "$marker.tmp" "$marker"
+  fi
+}
+
 configure() {
-  local cc cxx ninja cmake commit key marker=$tree/.asterbound-native-env
+  local cc cxx ninja cmake commit key
   cc=$(command -v clang); cxx=$(command -v clang++); ninja=$(command -v ninja); cmake=$(command -v cmake)
   commit=$(git rev-parse --verify HEAD)
   key=$(printf '%s\0' "$cc" "$cxx" "$ninja" "$cmake" "${XCLANG_ROOT:?}" "${FETCHCONTENT_SOURCE_DIR_STAR_LUA:?}" \
     "${ASTERBOUND_BUILD_RPATH:?}" "${CMAKE_PREFIX_PATH-}" "${NIX_CFLAGS_COMPILE-}" "${NIX_LDFLAGS-}" | sha256sum)
-  if [[ ! -d $tree ]]; then mkdir -p "$tree"; fi
-  if [[ -f $marker ]]; then
-    [[ $(<"$marker") == "$key" ]] || die 'development environment changed: archive build/native and dist while idle, then resubmit'
-  else
-    [[ -z $(find "$tree" -mindepth 1 -print -quit) ]] || die 'refusing to reuse an unmarked build/native; archive it while idle'
-    printf '%s\n' "$key" > "$marker.tmp" && mv -T "$marker.tmp" "$marker"
-  fi
+  prepare_tree "$key"
   printf 'commit=%s\ncompiler=%s\nsdk=%s\n' "$commit" "$cxx" "$XCLANG_ROOT"
   "$cmake" -S source -B "$tree" -G Ninja \
     -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_C_COMPILER="$cc" -DCMAKE_CXX_COMPILER="$cxx" \
