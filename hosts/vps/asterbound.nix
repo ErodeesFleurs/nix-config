@@ -18,6 +18,10 @@ in
 {
   environment.systemPackages = [ control ];
   security.polkit.enable = true;
+  # Override the retained /usr/lib/tmpfiles.d file by basename. Its polkitd
+  # group differs from the NixOS daemon's primary group (polkituser).
+  environment.etc."tmpfiles.d/polkit-tmpfiles.conf".text =
+    "d /etc/polkit-1/rules.d 0750 root polkituser - -\n";
   security.polkit.extraConfig = ''
     polkit.addRule(function(action, subject) {
       if (subject.user == "fleurs" && action.id == "org.freedesktop.systemd1.manage-units" &&
