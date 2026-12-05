@@ -2,6 +2,7 @@
 { inputs, pkgs, ... }:
 {
   imports = [
+    ./asterbound.nix
     ./hardware-configuration.nix
     ./users-ids.nix
     ./users.nix
