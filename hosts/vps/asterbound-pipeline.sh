@@ -63,9 +63,18 @@ preflight() {
   fi
   [[ -r scripts/ci/linux/with-test-display.py ]] || die 'checkout lacks isolated test display launcher'
   command -v Xvfb || die 'Xvfb is missing from the service PATH'
-  [[ -e ${ASTERBOUND_MESA_LIB:?missing Mesa runtime directory}/libGLX_mesa.so.0 ]] || die 'missing Mesa GLX vendor library'
-  [[ -d ${LIBGL_DRIVERS_PATH:?missing Mesa DRI directory} && -r ${VK_DRIVER_FILES:?missing software Vulkan ICD} && -r ${VK_LAYER_PATH:?missing Vulkan layer directory}/VkLayer_khronos_validation.json ]] ||
-    die 'missing software graphics driver or Khronos validation layer'
+}
+
+# The checkout's locked dev shell supplies the client's Mesa and validation
+# layers. The host supplies Xvfb, not the driver's libc or loader environment.
+vulkan_preflight() {
+  local icd
+  [[ -d ${ASTERBOUND_MESA_LIB:?missing dev-shell Mesa library directory} ]] || die 'invalid Mesa library directory'
+  [[ -r ${ASTERBOUND_TEST_VK_LAYER_PATH:?missing dev-shell Vulkan layers}/VkLayer_khronos_validation.json ]] ||
+    die 'missing Khronos validation layer'
+  for icd in "$ASTERBOUND_MESA_LIB"/../share/vulkan/icd.d/lvp_icd*.json; do
+    [[ -r $icd ]] || die 'missing or unreadable lavapipe ICD'
+  done
 }
 
 if ! $inside; then
@@ -74,6 +83,8 @@ if ! $inside; then
     -c bash "$0" --in-dev-shell "$mode" "$run"
   exit 0
 fi
+
+if [[ $mode != dev ]]; then stage vulkan-prerequisites vulkan_preflight; fi
 
 # Compiler lookup by name in an old cache is not proof of ABI compatibility.
 # The worker holds the workspace lock across rotation and the subsequent build.
@@ -133,7 +144,7 @@ import sys
 import xml.etree.ElementTree as ET
 
 phase, run, tree = sys.argv[1], Path(sys.argv[2]), Path(sys.argv[3])
-expected = {"noassets": {"core_tests", "fixed_scheduler_tests", "renderer_regression_tests"},
+expected = {"noassets": {"core_tests", "fixed_scheduler_tests", "renderer_regression_tests", "tcp_loopback_tests"},
             "assets": {"game_tests", "frontend_tests"}, "frontend": {"frontend_tests"},
             "renderer": {"renderer_regression_tests"}}[phase]
 cases = ET.parse(run / f"{phase}.xml").findall(".//testcase")
@@ -171,13 +182,16 @@ for case in cases:
             if test["status"] != "RUN" or test["result"] != "COMPLETED" or test.get("failures"):
                 incomplete.append(test_id)
             else:
-                passed.add(suite["name"])
+                passed.add(test_id)
     if incomplete or not passed:
         sys.exit(f"{name}: no passing cases or incomplete cases: {', '.join(incomplete)}")
-    if phase == "renderer" and not {"OpenGlRendererRegression", "VulkanRendererRegression"} <= passed:
-        sys.exit("renderer: missing OpenGL or Vulkan surface evidence")
-    if name == "frontend_tests" and "OptionalDevices" not in passed:
-        sys.exit("frontend: missing native surface evidence")
+    if phase == "renderer" and "VulkanRendererRegression.NativeReadbackReturnsCoherentRgbaPixels" not in passed:
+        sys.exit("renderer: missing completed native Vulkan pixel readback")
+    if name == "frontend_tests" and not {
+        "OptionalDevices.NoAudioDriverKeepsClientAndVoiceSettings",
+        "OptionalDevices.MissingMicrophoneRetriesOnlyOnPreferenceChange",
+    } <= passed:
+        sys.exit("frontend: missing native SDL surface scenarios")
 if expected - seen:
     sys.exit(f"{phase}: missing CTest executables: {sorted(expected - seen)}")
 PY
@@ -187,9 +201,9 @@ test_phase() {
   local name=$1 label=$2 deadline=$3
   local -a launcher=()
   if [[ $mode != dev ]]; then
-    launcher=(python3 scripts/ci/linux/with-test-display.py env "LD_LIBRARY_PATH=$ASTERBOUND_MESA_LIB${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}")
+    launcher=(python3 scripts/ci/linux/with-test-display.py)
   fi
-  if [[ $name == renderer ]]; then launcher+=("GTEST_OUTPUT=json:$run/renderer-cases.json"); fi
+  if [[ $name == renderer ]]; then launcher+=(env "GTEST_OUTPUT=json:$run/renderer-cases.json"); fi
   stage "$name" "${launcher[@]}" ctest --test-dir "$tree" -j 1 -L "^${label}$" --no-tests=error \
     --timeout "$deadline" --output-on-failure --output-junit "$run/$name.xml" \
     --test-output-size-passed 65536 --test-output-size-failed 65536 --test-output-truncation tail

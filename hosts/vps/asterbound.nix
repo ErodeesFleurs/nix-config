@@ -7,8 +7,6 @@ let
   '';
   worker = pkgs.writeShellScript "asterbound-worker" ''
     set -eu
-    drivers=( ${pkgs.mesa}/share/vulkan/icd.d/lvp_icd*.json )
-    if [[ -f "''${drivers[0]}" ]]; then export VK_DRIVER_FILES="''${drivers[0]}"; fi
     if [[ -d "$HOME/work/asterbound/assets" ]]; then
       export ASTERBOUND_ASSETS="$HOME/work/asterbound/assets"
     fi
@@ -34,10 +32,6 @@ in
     path = tools ++ [ pkgs.xorg-server ];
     environment = {
       HOME = "/home/fleurs";
-      ASTERBOUND_MESA_LIB = "${pkgs.mesa}/lib";
-      LIBGL_DRIVERS_PATH = "${pkgs.mesa}/lib/dri";
-      VK_LAYER_PATH = "${pkgs.vulkan-validation-layers}/share/vulkan/explicit_layer.d";
-      LIBGL_ALWAYS_SOFTWARE = "1";
       ASTERBOUND_PIPELINE = "${./asterbound-pipeline.sh}";
     };
     serviceConfig = {
