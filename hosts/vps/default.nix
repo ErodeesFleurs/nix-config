@@ -121,6 +121,8 @@
 
   services.smartd.enable = true;
   services.fstrim.enable = true;
+  programs.nh.enable = true;
+
   environment.systemPackages = with pkgs; [
     curl
     file
