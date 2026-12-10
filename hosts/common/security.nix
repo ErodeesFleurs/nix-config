@@ -14,6 +14,7 @@
 
   age = {
     identityPaths = [
+      "/home/fleurs/.ssh/mihomo-age-pq.key"
       "/home/fleurs/.ssh/id_ed25519"
       "/home/fleurs/.ssh/dae_ed25519"
     ];
