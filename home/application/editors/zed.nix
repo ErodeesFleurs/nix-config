@@ -31,6 +31,7 @@ in
       extraPackages = with pkgs; [
         package-version-server
         vscode-json-languageserver
+        glsl_analyzer
 
         nil
         nixd
