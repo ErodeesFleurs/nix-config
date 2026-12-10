@@ -16,13 +16,13 @@ let
 in
 pkgsCross.wasm32-wasip1.rustPlatform.buildRustPackage (finalAttrs: {
   pname = "clice-zed";
-  version = "0.1.2";
+  version = "0.1.3";
 
   src = fetchFromGitHub {
     owner = "clice-io";
     repo = "clice";
-    rev = "92d26ad688e439961d6176cf3d30270bd898c55e";
-    hash = "sha256-z7BvAJp6C+8JyqoFcNZRPvFxatPMqDz9ajdpIBZZ8I0=";
+    rev = "125e55d85ea9b099bdbd2672aae1d55f36b09304";
+    hash = "sha256-OBw0OdPAAOl+pHqwwHb+hnC3WeTUHfs4jB/K3zAUYdA=";
   };
 
   sourceRoot = "${finalAttrs.src.name}/editors/zed";
