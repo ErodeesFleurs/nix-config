@@ -39,7 +39,7 @@
                 game = import file (
                   {
                     inherit pkgs;
-                    inherit (pkgs) fetchFromGitHub;
+                    inherit (pkgs) fetchFromGitHub fetchurl;
                   }
                   // args
                 );
