@@ -34,6 +34,11 @@
       inputs.systems.follows = "systems";
     };
 
+    clice = {
+      url = "github:clice-io/nix";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
     agenix = {
       url = "github:ryantm/agenix";
       inputs.nixpkgs.follows = "nixpkgs";

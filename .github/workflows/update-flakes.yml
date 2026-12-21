@@ -57,7 +57,7 @@ jobs:
         run: |
           case "$GROUP" in
             base) nix flake update nixpkgs home-manager ;;
-            desktop) nix flake update niri nixcord vicinae ;;
+            desktop) nix flake update niri nixcord vicinae clice ;;
             agents) nix flake update llm-agents ;;
             *) echo "Unknown input group: $GROUP" >&2; exit 1 ;;
           esac
@@ -107,7 +107,7 @@ jobs:
           body: |
             Updates only the selected root input group (and its transitive dependencies):
             - base: nixpkgs + home-manager
-            - desktop: niri + nixcord + vicinae
+            - desktop: niri + nixcord + vicinae + clice
             - agents: llm-agents
 
             Selected group: **${{ matrix.group }}**. Other root inputs remain pinned.

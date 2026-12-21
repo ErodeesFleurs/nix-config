@@ -1,5 +1,6 @@
 {
   config,
+  inputs,
   lib,
   pkgs,
   ...
@@ -8,7 +9,7 @@
 let
   cfg = config.homeModules.zed;
   theme = config.homeModules.theme;
-  clice = pkgs.callPackage ../../../lib/clice.nix { };
+  clice = inputs.clice.packages.${pkgs.stdenv.hostPlatform.system}.clice;
   cliceZed = pkgs.callPackage ../../../lib/clice-zed.nix { };
 in
 {

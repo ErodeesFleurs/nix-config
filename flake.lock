@@ -49,6 +49,26 @@
         "type": "github"
       }
     },
+    "clice": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1797751811,
+        "narHash": "sha256-0fI9WGbOOqkVM00pOu6ncD1XExgHXcQOkifgYbdyRIM=",
+        "owner": "clice-io",
+        "repo": "nix",
+        "rev": "18ca895894e5a1fdc0338bc46e021571f610f5f4",
+        "type": "github"
+      },
+      "original": {
+        "owner": "clice-io",
+        "repo": "nix",
+        "type": "github"
+      }
+    },
     "crane": {
       "locked": {
         "lastModified": 1785782307,
@@ -431,6 +451,7 @@
     "root": {
       "inputs": {
         "agenix": "agenix",
+        "clice": "clice",
         "daeuniverse": "daeuniverse",
         "flake-parts": "flake-parts",
         "fleurs-nur": "fleurs-nur",
