@@ -1,6 +1,17 @@
 { pkgs, ... }:
 let
-  tools = with pkgs; [ bash coreutils util-linux git systemd nix python3 gnugrep gawk findutils ];
+  tools = with pkgs; [
+    bash
+    coreutils
+    util-linux
+    git
+    systemd
+    nix
+    python3
+    gnugrep
+    gawk
+    findutils
+  ];
   control = pkgs.writeShellScriptBin "asterbound-vps" ''
     export PATH=${pkgs.lib.makeBinPath tools}:"$PATH"
     ${builtins.readFile ./asterbound-control.sh}

@@ -36,7 +36,13 @@
             else
               # Override the upstream package arguments, keeping NUR's build fixes.
               let
-                game = import file ({ inherit pkgs; inherit (pkgs) fetchFromGitHub; } // args);
+                game = import file (
+                  {
+                    inherit pkgs;
+                    inherit (pkgs) fetchFromGitHub;
+                  }
+                  // args
+                );
               in
               game.override {
                 discordSupport = pkgs.stdenv.hostPlatform.isx86_64;
