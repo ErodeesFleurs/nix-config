@@ -58,6 +58,7 @@ in
         "ron"
         "hyprlang"
         "glsl"
+        "github-actions"
       ];
 
       userSettings = lib.mkMerge [
