@@ -193,6 +193,10 @@ in
               "cppm"
               "ixx"
             ];
+            "GitHub Actions"= [
+        			".github/workflows/*.yml"
+        			".github/workflows/*.yaml"
+        		];
           };
 
         }
