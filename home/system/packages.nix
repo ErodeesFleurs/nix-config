@@ -13,12 +13,17 @@ let
   # GTK3 配置是符号链接，需挂载到解析后的文件；这不是安全沙箱，不隔离用户数据。
   qq =
     let
-      upstream = pkgs.qq.override {
-        commandLineArgs = [
-          "--enable-wayland-ime"
-          "--text-input-version=3"
-        ];
-      };
+      upstream =
+        (pkgs.qq.override {
+          commandLineArgs = [
+            "--enable-wayland-ime"
+            "--text-input-version=3"
+          ];
+        }).overrideAttrs
+          (old: {
+            # QQ 的 avsdk/librtmp.so 仍依赖 Nettle 3 的 libhogweed.so.6 和 libnettle.so.8。
+            buildInputs = old.buildInputs ++ [ pkgs.nettle_3 ];
+          });
       fix = inputs.linuxqq-wayland-fix.packages.${pkgs.stdenv.hostPlatform.system}.default.override {
         qqPackage = upstream;
       };
