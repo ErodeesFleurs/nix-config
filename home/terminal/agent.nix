@@ -9,7 +9,7 @@ let
 in
 {
   home.packages = [
-    llmAgents.codex
+    # llmAgents.codex
     (pkgs.symlinkJoin {
       name = llmAgents.omp.name;
       paths = [ llmAgents.omp ];
