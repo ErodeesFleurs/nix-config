@@ -198,7 +198,20 @@ in
           version = "2.1.3";
         in
         if lib.versionAtLeast pkgs.dae.version version then
-          pkgs.dae
+          # Linux 7.4 新增 CONFIG_DEBUG_INFO_BTF_INLINE，/sys/kernel/btf 出现
+          # <module>.extra 文件；cilium/ebpf v0.22.0 把它们当作模块加载，导致
+          # CO-RE 重定位失败（dae issue #1202）。此补丁把 cilium/ebpf 升级到
+          # PR #2174 (f09cbc10405f)。上游 dae 修复版发布后移除。
+          pkgs.dae.overrideAttrs (
+            _finalAttrs: previousAttrs: {
+              patches = (previousAttrs.patches or [ ]) ++ [
+                ../../../patches/dae/cilium-ebpf-2174.patch
+              ];
+              vendorHash = "sha256-7ZcirRxwpWZAlexu5st8siPw/bOSft8NkWguk81ZR1c=";
+              # proxy.golang.org 在本机直连超时；固定用可达的 Go 模块代理拉依赖。
+              env.GOPROXY = "https://goproxy.cn,direct";
+            }
+          )
         else
           pkgs.stdenvNoCC.mkDerivation {
             pname = "dae";
