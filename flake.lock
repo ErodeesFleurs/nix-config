@@ -136,11 +136,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1798354916,
-        "narHash": "sha256-iKhWuBsMqYbQocgKQkmm3QDejwO1PbLs4OLHS1mqih0=",
+        "lastModified": 1798370054,
+        "narHash": "sha256-0uTMcYQnOJtaggSGG3L2kAI+MCoR0Q7uVNeY2rTb5PM=",
         "owner": "ErodeesFleurs",
         "repo": "fleurs-nur",
-        "rev": "8e6231799446939066550728ec8a5e8505877cbc",
+        "rev": "d6cef26e40ca2c5a5c64143d921178fc6c163aed",
         "type": "github"
       },
       "original": {
@@ -156,11 +156,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1798249372,
-        "narHash": "sha256-yM6W4sQ/zq3zhPxuGWHf+3YWEmdH2kLDiOzrBLToFt4=",
+        "lastModified": 1798366254,
+        "narHash": "sha256-ch9pyThdDWHOs9VjXe6V+c+N6cGraKo5vWpSzxM32To=",
         "owner": "nix-community",
         "repo": "home-manager",
-        "rev": "b6cc56a63aff4bbf35f9b147820d3ff55a4acdce",
+        "rev": "e05b268846553278ff4a10ab21686c80ccd9547a",
         "type": "github"
       },
       "original": {
@@ -176,11 +176,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1798354692,
-        "narHash": "sha256-p0QxejBdFZJCK8KtKAD4FIG3m7p+n5GRcTWljF4KRBs=",
+        "lastModified": 1798357366,
+        "narHash": "sha256-F9QCH9eBa+k9T3B92wnRFOkVaenUJtuyHJAfJ/34QkI=",
         "owner": "SHORiN-KiWATA",
         "repo": "linuxqq-wayland-fix",
-        "rev": "c26d0ad8a6c02d3bc356858fc848da65ab91e54f",
+        "rev": "0d006571b08ed89f9cdb21afd9d7705754267c03",
         "type": "github"
       },
       "original": {
@@ -312,11 +312,11 @@
         "treefmt-nix": "treefmt-nix"
       },
       "locked": {
-        "lastModified": 1798354537,
-        "narHash": "sha256-laI/cpu2ZPvv3Eebo4KK96tithMAi7Lj319p7QtzM3A=",
+        "lastModified": 1798369645,
+        "narHash": "sha256-gE08N9h802F19ZqMXDLEYRjOdeBUn/8IDhuX81pjjmU=",
         "owner": "kaylorben",
         "repo": "nixcord",
-        "rev": "5c0c8255e57f1d5e832717522b1dacdde990cb0e",
+        "rev": "48f847fcffa6466609cc4d9c4b1cacaa388488ce",
         "type": "github"
       },
       "original": {
@@ -434,11 +434,11 @@
       },
       "locked": {
         "dir": "packaging",
-        "lastModified": 1798284855,
-        "narHash": "sha256-iOA/waum8IOWWFESg3A7b+5VclazL22Y5qGqy+SJj00=",
+        "lastModified": 1798359186,
+        "narHash": "sha256-Zjq6LMnYWXeLcmFZzoU7WdZZ/4mtPCQ+esdsd2f62HQ=",
         "owner": "AprilNEA",
         "repo": "OpenLogi",
-        "rev": "e5cfa3f7d76d1e41020e21cbcb1b66da7f32ce5e",
+        "rev": "fe60c43f43e3d7491cd66a0e212705ffca797fa4",
         "type": "github"
       },
       "original": {

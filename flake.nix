@@ -117,7 +117,7 @@
             "proton-ge-bin"
             "uuplugin"
             "asterbound"
-            "openstarbound-sdks"
+            "asterbound-sdks"
             # IM / 工具
             "qq"
             "wechat"
